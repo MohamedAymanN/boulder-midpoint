@@ -52,6 +52,10 @@ button.usc{flex:none;font-size:13px;font-weight:800;padding:0 8px;border-radius:
 button.usc[aria-pressed=true]{background:var(--usc);border-color:var(--usc);color:#fff}
 .join{background:var(--bg);border:2px solid var(--acc);border-radius:12px;padding:14px;margin-bottom:16px;display:grid;gap:8px}
 .join h2{margin:0}
+#sugg{position:absolute;z-index:1000;margin:0;padding:4px 0;list-style:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);max-height:300px;overflow-y:auto}
+#sugg li{padding:10px 12px;cursor:pointer;line-height:1.3}
+#sugg li small{display:block;color:var(--mute);font-size:13px}
+#sugg li[aria-selected=true],#sugg li:hover{background:var(--panel)}
 .tag{display:inline-block;font-size:12px;font-weight:800;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:2px}
 .tag.u{background:var(--usc);color:#fff}.tag.b{background:var(--acc);color:#fff}
 .err{color:#c8371e;font-size:13px}
@@ -122,7 +126,7 @@ footer a{color:inherit}
   <form class="join" id="join" hidden>
     <h2>Join this group</h2>
     <input type="text" id="jName" placeholder="Your name" aria-label="Your name" required maxlength="60">
-    <input type="text" id="jAddr" placeholder="Where you start: address, station or landmark" aria-label="Your start address" required maxlength="200">
+    <input type="text" id="jAddr" autocomplete="off" placeholder="Where you start: address, station or landmark" aria-label="Your start address" required maxlength="200">
     <button type="submit" class="pri">Add me</button>
     <button type="button" id="jSkip">Just looking</button>
   </form>
@@ -246,8 +250,16 @@ function nextSaturday11(){
 }
 
 /* ---------- timetable API ---------- */
-let nextAt=0;
-async function slot(){const now=Date.now(),w=Math.max(0,nextAt-now);nextAt=Math.max(now,nextAt)+650;if(w)await sleep(w)}
+// transport.rest allows about 100 requests a minute per browser, with short bursts.
+// Token bucket: up to 20 requests at once, then about 90 a minute.
+const RATE=1.5/1000,CAP=20;let tokens=CAP,lastT=Date.now();
+async function slot(){
+  for(;;){
+    const now=Date.now();tokens=Math.min(CAP,tokens+(now-lastT)*RATE);lastT=now;
+    if(tokens>=1){tokens--;return}
+    await sleep(Math.ceil((1-tokens)/RATE));
+  }
+}
 async function api(path){
   let last=new Error('Timetable service unreachable');
   for(let attempt=0;attempt<3;attempt++){
@@ -317,12 +329,12 @@ async function fill(mineOnly){
       await put({[`trips/${g.id}/${f.id}`]:{...val,fs:sig(f),gs:sig(g),w:when}});
     }
   };
-  await Promise.all([worker(),worker()]);
+  await Promise.all([worker(),worker(),worker(),worker()]);
   running=false;progress=null;drawBar();
   if(again!==null){const m=again;again=null;fill(m)}
 }
 let autoT;
-function autoFill(){clearTimeout(autoT);if(me)autoT=setTimeout(()=>fill(true),600)}
+function autoFill(){clearTimeout(autoT);if(me)autoT=setTimeout(()=>fill(true),250)}
 
 /* ---------- rendering ---------- */
 function status(t){const b=$('bar');b.textContent=t}
@@ -342,7 +354,7 @@ function drawInputs(){
       <span class="dot" style="background:${colorOf(f)}">${esc((f.name||'?').slice(0,1).toUpperCase())}</span>
       <div class="f">
         <div class="nmrow"><input type="text" class="nm" id="fn-${esc(f.id)}" value="${esc(f.name)}" placeholder="Name" aria-label="Name" data-k="name" maxlength="60">${f.id===me?'<span class="you">You</span>':''}</div>
-        <input type="text" id="fa-${esc(f.id)}" value="${esc(f.addr)}" placeholder="Start address or station" aria-label="Start address" data-k="addr" maxlength="200">
+        <input type="text" id="fa-${esc(f.id)}" value="${esc(f.addr)}" placeholder="Start address or station" aria-label="Start address" data-k="addr" autocomplete="off" maxlength="200">
         <div>${geoNote(f)}</div>
       </div>
       <button class="x" type="button" data-del="1" aria-label="Remove ${esc(f.name)}">✕</button>
@@ -355,7 +367,7 @@ function drawInputs(){
           <input type="text" class="nm" id="gn-${esc(g.id)}" value="${esc(g.name)}" placeholder="Gym name" aria-label="Gym name" data-k="name" maxlength="60">
           <button type="button" class="usc" data-usc="1" aria-pressed="${!!g.usc}" title="On Urban Sports Club?">USC</button>
         </div>
-        <input type="text" id="ga-${esc(g.id)}" value="${esc(g.addr)}" placeholder="Gym address" aria-label="Gym address" data-k="addr" maxlength="200">
+        <input type="text" id="ga-${esc(g.id)}" value="${esc(g.addr)}" placeholder="Gym address" aria-label="Gym address" data-k="addr" autocomplete="off" maxlength="200">
         <div>${geoNote(g)}</div>
       </div>
       <button class="x" type="button" data-del="1" aria-label="Remove ${esc(g.name)}">✕</button>
@@ -435,7 +447,7 @@ function drawMap(){
   const pts=[];
   for(const g of activeGyms()){
     if(!hasC(g))continue;
-    const isBest=g===best?.g,sz=isBest?26:16,s=stats(g,fr);
+    const isBest=g.id===best?.g.id,sz=isBest?26:16,s=stats(g,fr);
     let pop=`<b>${esc(g.name)}</b>${g.usc?' <span class="tag u">USC</span>':''}<br><span style="color:#62656c">${esc(g.addr)}</span>`;
     if(s)pop+='<br>'+fr.map(f=>{const r=trip(g,f);return `<span style="color:${colorOf(f)}">●</span> ${esc(f.name)}: ${r&&r.err==null?esc(r.min)+' min':'–'}`}).join('<br>')+`<br><b>Average ${Math.round(s.avg)} min · longest ${s.max} min</b>`;
     L.marker([g.lat,g.lng],{icon:L.divIcon({className:'',html:`<div class="lf-g${g.usc?' u':''}${isBest?' best':''}"></div>`,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]}),zIndexOffset:isBest?1000:0,title:g.name})
@@ -459,17 +471,21 @@ async function commitAddr(kind,id,addr){
   addr=addr.trim().slice(0,200);
   await put({[base+'/addr']:addr,[base+'/lat']:null,[base+'/lng']:null,[base+'/label']:null,[base+'/gerr']:null});
   if(!addr)return;
-  const g=await geocode(addr);
+  const g=picked.get(addr)||await geocode(addr);
   if(R?.[kind]?.[id]?.addr!==addr)return; // changed again meanwhile
   await put(g.err?{[base+'/gerr']:g.err}:{[base+'/lat']:g.lat,[base+'/lng']:g.lng,[base+'/label']:g.label,[base+'/t']:R[kind][id].t||Date.now()});
 }
 function bindList(el,kind){
   el.addEventListener('change',e=>{
     const row=e.target.closest('.row');if(!row)return;
-    const id=row.dataset.id,k=e.target.dataset.k;
-    if(k==='name')put({[`${kind}/${id}/name`]:e.target.value.slice(0,60)});
-    if(k==='addr')commitAddr(kind,id,e.target.value);
-    if(k==='on')put({[`${kind}/${id}/on`]:e.target.checked});
+    const id=row.dataset.id,k=e.target.dataset.k,v=e.target.value,on=e.target.checked;
+    // Save after the current click or tab has moved focus, so the redraw that follows
+    // a save doesn't take the cursor away from the field being clicked into.
+    setTimeout(()=>{
+      if(k==='name')put({[`${kind}/${id}/name`]:v.slice(0,60)});
+      if(k==='addr')commitAddr(kind,id,v);
+      if(k==='on')put({[`${kind}/${id}/on`]:on});
+    },0);
   });
   el.addEventListener('click',e=>{
     const row=e.target.closest('.row');if(!row)return;
@@ -485,6 +501,50 @@ function bindList(el,kind){
 }
 bindList($('friends'),'friends');bindList($('gyms'),'gyms');
 $('app').addEventListener('focusout',()=>setTimeout(()=>{if(pendingInputs)drawInputs()},0));
+
+/* ---------- address suggestions ---------- */
+const picked=new Map(); // label -> {lat,lng,label}
+const sugg=document.createElement('ul');
+sugg.id='sugg';sugg.setAttribute('role','listbox');sugg.hidden=true;document.body.append(sugg);
+let sInput=null,sItems=[],sActive=-1,sSeq=0,sTimer;
+const isAddr=el=>el?.id==='jAddr'||el?.dataset?.k==='addr';
+function sHide(){sugg.hidden=true;sItems=[];sActive=-1;sInput?.removeAttribute('aria-activedescendant')}
+function sDraw(){
+  if(!sInput||!sItems.length||document.activeElement!==sInput){sHide();return}
+  sugg.innerHTML=sItems.map((x,i)=>{const [a,...b]=x.label.split(', ');return `<li id="sg-${i}" role="option" aria-selected="${i===sActive}" data-i="${i}">${esc(a)}${b.length?`<small>${esc(b.join(', '))}</small>`:''}</li>`}).join('');
+  const r=sInput.getBoundingClientRect();
+  Object.assign(sugg.style,{left:(r.left+scrollX)+'px',top:(r.bottom+scrollY+4)+'px',width:Math.max(r.width,260)+'px'});
+  sugg.hidden=false;
+  if(sActive>=0)sInput.setAttribute('aria-activedescendant','sg-'+sActive);
+}
+async function sFetch(el){
+  const q=el.value.trim(),seq=++sSeq;
+  if(q.length<3){sHide();return}
+  try{
+    const p=new URLSearchParams({query:q,results:'6',addresses:'true',poi:'true',stops:'true',fuzzy:'true'});
+    const list=await api('/locations?'+p);
+    if(seq!==sSeq||el!==document.activeElement)return;
+    const seen=new Set();
+    sItems=list.map(x=>({lat:x.latitude??x.location?.latitude,lng:x.longitude??x.location?.longitude,label:x.address||x.name})).filter(x=>x.lat!=null&&x.label&&!seen.has(x.label)&&seen.add(x.label));
+    sActive=-1;sInput=el;sDraw();
+  }catch(e){sHide()}
+}
+function sPick(i){
+  const x=sItems[i],el=sInput;if(!x||!el)return;
+  picked.set(x.label,{lat:x.lat,lng:x.lng,label:x.label});
+  el.value=x.label;sHide();
+  el.dispatchEvent(new Event('change',{bubbles:true}));
+}
+document.addEventListener('input',e=>{if(!isAddr(e.target))return;sInput=e.target;clearTimeout(sTimer);sTimer=setTimeout(()=>sFetch(e.target),250)});
+document.addEventListener('keydown',e=>{
+  if(sugg.hidden||e.target!==sInput)return;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=sItems.length;sActive=e.key==='ArrowDown'?(sActive+1)%n:(sActive-1+n)%n;sDraw()}
+  else if(e.key==='Enter'&&sActive>=0){e.preventDefault();sPick(sActive)}
+  else if(e.key==='Escape')sHide();
+});
+sugg.addEventListener('pointerdown',e=>{const li=e.target.closest('li');if(li){e.preventDefault();sPick(+li.dataset.i)}});
+document.addEventListener('focusout',e=>{if(e.target===sInput)setTimeout(()=>{if(document.activeElement!==sInput)sHide()},150)});
+addEventListener('resize',()=>{if(!sugg.hidden)sDraw()});
 $('join').addEventListener('submit',async e=>{
   e.preventDefault();
   const id='f'+rid(8);
@@ -494,8 +554,10 @@ $('join').addEventListener('submit',async e=>{
   $('join').reset();
 });
 $('jSkip').addEventListener('click',()=>{joinSkipped=true;drawInputs()});
-$('addF').addEventListener('click',async()=>{const id='f'+rid(8);await put({[`friends/${id}`]:{name:'',addr:'',t:Date.now()}});$('fn-'+id)?.focus()});
-$('addG').addEventListener('click',async()=>{const id='g'+rid(8);await put({[`gyms/${id}`]:{name:'',addr:'',on:true,usc:false,o:99,t:Date.now()}});$('gn-'+id)?.focus()});
+// Focus the new row's name field, unless the person has already clicked somewhere else.
+async function addRow(patch,fieldId){const a=document.activeElement;await put(patch);const now=document.activeElement;if(now===a||now===document.body)$(fieldId)?.focus()}
+$('addF').addEventListener('click',()=>{const id='f'+rid(8);addRow({[`friends/${id}`]:{name:'',addr:'',t:Date.now()}},'fn-'+id)});
+$('addG').addEventListener('click',()=>{const id='g'+rid(8);addRow({[`gyms/${id}`]:{name:'',addr:'',on:true,usc:false,o:99,t:Date.now()}},'gn-'+id)});
 $('when').addEventListener('change',e=>{if(e.target.value)put({when:e.target.value})});
 $('uscOnly').addEventListener('change',e=>put({uscOnly:e.target.checked}));
 $('mode').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(b)put({mode:b.dataset.m})});
