@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boulder midpoint</title>
+<meta name="description" content="Find the bouldering gym in Berlin that's fairest for everyone by public transport. Share a link, everyone adds where they start, and the map and ranking update live.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0f1012);--ink:light-dark(#121316,#eceae6);--mute:light-dark(#62656c,#9a9ca2);
+  --line:light-dark(#e3e1dc,#2a2c30);--panel:light-dark(#f4f2ee,#18191c);
+  --acc:#ff5a1f;--acc2:light-dark(#1f6f63,#5fc4b2);--good:light-dark(#e3f4ee,#173129);--usc:light-dark(#1d3fd1,#8ea2ff)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+header{padding:20px max(4vw,16px) 14px;border-bottom:6px solid var(--ink);display:flex;flex-wrap:wrap;gap:10px 24px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0;font-weight:800;font-stretch:112%;letter-spacing:-.01em}
+h1 a{color:inherit;text-decoration:none}
+.share{display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:560px;width:100%}
+.share input{flex:1 1 220px}
+.share span{font-size:13px;color:var(--mute);width:100%}
+main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);max-width:1500px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}section.res{order:-1}}
+aside{padding:20px max(2vw,16px);border-right:1px solid var(--line);background:var(--panel)}
+section.res{padding:20px max(3vw,16px) 40px}
+h2{font-size:18px;margin:22px 0 8px;font-weight:800;font-stretch:112%}
+h2:first-child{margin-top:0}
+.note{font-size:13px;color:var(--mute);margin:4px 0 8px}
+.row{display:grid;grid-template-columns:28px minmax(0,1fr) 40px;gap:6px;align-items:start;margin-bottom:8px}
+.row.me .f{outline:2px solid var(--acc);outline-offset:3px;border-radius:8px}
+.row .f{display:grid;gap:4px}
+.nmrow{display:flex;gap:6px;align-items:center}.nmrow input{flex:1}
+.you{font-size:12px;font-weight:800;color:var(--acc);flex:none}
+input,button{font:inherit;font-size:16px;color:inherit}
+input[type=text],input[type=datetime-local],input[type=url]{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:40px}
+input.nm{font-weight:700}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+input[type=checkbox]{width:22px;height:22px;margin:9px 0 0;accent-color:var(--acc)}
+label.chk{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+label.chk input{margin:0}
+.dot{width:22px;height:22px;border-radius:50%;margin-top:9px;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff}
+button{border:1px solid var(--line);background:var(--bg);border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer}
+button.x{width:40px;padding:0;color:var(--mute)}
+button.add{width:100%;border-style:dashed;color:var(--mute)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:800}
+button.big{min-height:52px;font-size:18px;width:100%}
+button:disabled{opacity:.6;cursor:wait}
+button.usc{flex:none;font-size:13px;font-weight:800;padding:0 8px;border-radius:6px;color:var(--mute)}
+button.usc[aria-pressed=true]{background:var(--usc);border-color:var(--usc);color:#fff}
+.join{background:var(--bg);border:2px solid var(--acc);border-radius:12px;padding:14px;margin-bottom:16px;display:grid;gap:8px}
+.join h2{margin:0}
+.tag{display:inline-block;font-size:12px;font-weight:800;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+.tag.u{background:var(--usc);color:#fff}.tag.b{background:var(--acc);color:#fff}
+.err{color:#c8371e;font-size:13px}
+.ok{color:var(--acc2);font-size:13px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.seg button{border-radius:999px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#map{height:clamp(300px,46vh,480px);border-radius:12px;border:1px solid var(--line);background:var(--panel);margin-bottom:14px;z-index:0}
+.lf-f{width:30px;height:30px;border-radius:50%;border:3px solid #fff;color:#fff;font:800 13px/24px Archivo,sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.lf-g{width:16px;height:16px;border-radius:4px;background:#121316;border:2px solid #fff;transform:rotate(45deg);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.lf-g.u{background:#1d3fd1}
+.lf-g.best{width:26px;height:26px;background:#ff5a1f;border-width:3px}
+.leaflet-tooltip.fl{font:700 12px Archivo,sans-serif;padding:1px 6px}
+.leaflet-popup-content{font:14px/1.45 Archivo,sans-serif;margin:10px 14px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 16px;color:var(--mute);font-size:14px}
+.verdict{border-left:8px solid var(--acc);padding:6px 0 6px 16px;margin:0 0 18px}
+.verdict b{display:block;font-size:clamp(26px,4vw,40px);line-height:1.05;font-weight:800;font-stretch:112%}
+.verdict span{color:var(--mute)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap}
+td.g{font-weight:800;min-width:150px}
+td.g small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+tr.best td{background:var(--good)}
+td.t a{color:inherit;text-decoration:none;display:block}
+td.t a:hover b{text-decoration:underline}
+td.t b,td.k b{font-size:18px}
+td.t small{display:block;color:var(--mute);font-size:13px;white-space:nowrap}
+td.hot b{color:#c8371e}
+td.k{white-space:nowrap}
+.empty{padding:16px 0;color:var(--mute);max-width:62ch}
+.landing{max-width:720px;padding:48px max(4vw,16px)}
+.landing p{font-size:18px;max-width:56ch}
+.landing ol{padding-left:20px;max-width:56ch}
+.landing button{width:auto;padding:0 24px;margin-top:8px}
+footer{font-size:13px;color:var(--mute);margin-top:24px;max-width:75ch}
+footer a{color:inherit}
+[hidden]{display:none!important}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="./">Boulder midpoint</a></h1>
+  <div class="share" id="share" hidden>
+    <span>Send this link to your friends. Everyone who opens it sees the same group, live.</span>
+    <input type="url" id="link" readonly aria-label="Group link">
+    <button type="button" id="copy">Copy link</button>
+  </div>
+</header>
+
+<div class="landing" id="landing" hidden>
+  <p>Find the bouldering gym in Berlin that's fairest for everyone by public transport.</p>
+  <ol>
+    <li>Start a group and send the link to your friends.</li>
+    <li>Everyone adds where they're starting from.</li>
+    <li>Travel times are looked up in the BVG timetable, and the map and ranking update for everyone, live.</li>
+  </ol>
+  <button type="button" class="pri big" id="create">Start a group</button>
+  <p class="note" id="last"></p>
+  <p class="err" id="setupErr"></p>
+</div>
+
+<main id="app" hidden>
+<aside>
+  <form class="join" id="join" hidden>
+    <h2>Join this group</h2>
+    <input type="text" id="jName" placeholder="Your name" aria-label="Your name" required maxlength="60">
+    <input type="text" id="jAddr" placeholder="Where you start: address, station or landmark" aria-label="Your start address" required maxlength="200">
+    <button type="submit" class="pri">Add me</button>
+    <button type="button" id="jSkip">Just looking</button>
+  </form>
+
+  <h2>Who's coming</h2>
+  <div id="friends"></div>
+  <button class="add" id="addF" type="button">+ Add someone else</button>
+
+  <h2>Gyms to compare</h2>
+  <label class="chk"><input type="checkbox" id="uscOnly"> Only Urban Sports Club gyms</label>
+  <p class="note">Tick the gyms to compare. The USC button marks gyms on Urban Sports Club; bouldering needs Classic or higher, and visits can be capped.</p>
+  <div id="gyms"></div>
+  <button class="add" id="addG" type="button">+ Add gym</button>
+
+  <h2>When you leave</h2>
+  <input type="datetime-local" id="when" aria-label="Departure time">
+  <p class="note">Shared with the group. Changing it looks up every trip again.</p>
+</aside>
+
+<section class="res">
+  <div id="map" role="img" aria-label="Map of everyone's start points and the gyms"></div>
+  <div class="bar" id="bar"></div>
+  <div id="out"></div>
+  <h2>Rank by</h2>
+  <div class="seg" id="mode">
+    <button type="button" data-m="fair">Fairest: shortest longest trip</button>
+    <button type="button" data-m="avg">Lowest average</button>
+    <button type="button" data-m="bal">Balanced</button>
+  </div>
+  <p class="note" id="modeNote"></p>
+  <footer>
+    Times are door to door, from leaving the start point to arriving at the gym, including walking, and use the fastest of the next few connections.
+    Timetable: BVG/VBB through the free <a href="https://v6.bvg.transport.rest/" target="_blank" rel="noopener">transport.rest</a> API. Click a time to open that trip in Google Maps.
+    Urban Sports Club status comes from USC's venue listings as of December 2026: check the USC app before you go.
+    Anyone with the link can see and edit this group.
+  </footer>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script type="module">
+import {firebaseConfig} from './config.js';
+
+const COLORS=['#ff5a1f','#1f6f63','#3b5bdb','#b8338a','#c08a00','#5c6370','#0a8f3c','#8a4fff'];
+const MODES={
+  fair:{note:'Sorted by the longest single trip, so no one gets stuck with a long ride. Ties go to the lower average.',key:s=>[s.max,s.avg]},
+  avg:{note:'Sorted by the average trip. Good overall, but one person may travel much longer than the rest.',key:s=>[s.avg,s.max]},
+  bal:{note:'Average plus half the gap between the shortest and longest trip: a middle ground.',key:s=>[s.avg+0.5*(s.max-s.min),s.max]}
+};
+// Coordinates from the BVG/VBB place search, December 2026.
+const PRESET_GYMS=[
+  ['bkk','Boulderklub Kreuzberg','Ohlauer Straße 38, 10999 Berlin',52.495134,13.428671,true,true],
+  ['bg','Bouldergarten','Thiemannstraße 1, 12059 Berlin',52.479313,13.451584,true,true],
+  ['ob','Ostbloc','Hauptstraße 13, 10317 Berlin',52.491565,13.487963,true,true],
+  ['bb','Berta Block','Mühlenstraße 62, 13187 Berlin',52.563892,13.41036,true,true],
+  ['sb','Südbloc','Großbeerenstraße 2-10, 12107 Berlin',52.440237,13.379589,true,true],
+  ['uaf','urban apes Fhain','Friedenstraße 91B, 10249 Berlin',52.522488,13.436581,true,true],
+  ['uab','urban apes Basement','Stresemannstraße 72, 10963 Berlin',52.503808,13.384345,true,true],
+  ['uaw','urban apes Wedding','Müllerstraße 46, 13349 Berlin',52.552072,13.350887,true,true],
+  ['uabs','urban apes Bright Site','Wilhelm-Kabus-Straße 40, 10829 Berlin',52.481803,13.365836,true,true],
+  ['el','Elektra','Gustav-Meyer-Allee 25, 13355 Berlin',52.541033,13.38688,true,true],
+  ['kg','Der Kegel','Revaler Straße 99, 10245 Berlin',52.507665,13.454533,true,true],
+  ['mm','Magic Mountain','Böttgerstraße 20-26, 13357 Berlin',52.548602,13.382097,true,false],
+  ['bw','Boulderworx','Berliner Straße 46, 10713 Berlin',52.486945,13.318301,false,false]
+];
+const BASES=['https://v6.bvg.transport.rest','https://v6.vbb.transport.rest'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rid=(n=12)=>{const a='abcdefghijkmnpqrstuvwxyz23456789',b=crypto.getRandomValues(new Uint8Array(n));return [...b].map(x=>a[x%a.length]).join('')};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const params=new URLSearchParams(location.search);
+
+/* ---------- storage: Firebase, or this browser only (?local) ---------- */
+function setPath(o,path,v){
+  const p=path.split('/');let c=o;
+  for(let i=0;i<p.length-1;i++){if(c[p[i]]==null||typeof c[p[i]]!=='object')c[p[i]]={};c=c[p[i]]}
+  if(v===null)delete c[p.at(-1)];else c[p.at(-1)]=v;
+}
+async function makeStore(){
+  if(firebaseConfig&&!params.has('local')){
+    const V='10.12.2';
+    const {initializeApp}=await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
+    const fdb=await import(`https://www.gstatic.com/firebasejs/${V}/firebase-database.js`);
+    const db=fdb.getDatabase(initializeApp(firebaseConfig));
+    if(params.has('emu'))fdb.connectDatabaseEmulator(db,'127.0.0.1',+params.get('emu')||9000);
+    return {
+      kind:'firebase',
+      sub:(room,cb,onErr)=>fdb.onValue(fdb.ref(db,'rooms/'+room),s=>cb(s.val()),onErr),
+      update:(room,patch)=>fdb.update(fdb.ref(db,'rooms/'+room),patch)
+    };
+  }
+  const bc='BroadcastChannel' in self?new BroadcastChannel('boulder-midpoint'):null;
+  const subs={};
+  const read=room=>{try{return JSON.parse(ls.get('bm-local-'+room))}catch(e){return null}};
+  bc&&(bc.onmessage=e=>subs[e.data]?.(read(e.data)));
+  return {
+    kind:'local',
+    sub:(room,cb)=>{subs[room]=cb;cb(read(room))},
+    update:async(room,patch)=>{const o=read(room)||{};for(const[k,v]of Object.entries(patch))setPath(o,k,v);ls.set('bm-local-'+room,JSON.stringify(o));subs[room]?.(o);bc?.postMessage(room)}
+  };
+}
+
+/* ---------- state ---------- */
+let store,room=null,R=null,me=null,joinSkipped=false;
+const put=patch=>store.update(room,patch).catch(e=>status('Couldn\'t save: '+e.message));
+const friends=()=>Object.entries(R?.friends||{}).map(([id,f])=>({id,...f})).sort((a,b)=>(a.t||0)-(b.t||0));
+const gyms=()=>Object.entries(R?.gyms||{}).map(([id,g])=>({id,...g})).sort((a,b)=>(a.o??99)-(b.o??99)||(a.t||0)-(b.t||0));
+const colorOf=f=>COLORS[Math.max(0,friends().findIndex(x=>x.id===f.id))%COLORS.length];
+const hasC=x=>typeof x.lat==='number'&&typeof x.lng==='number';
+const sig=x=>hasC(x)?x.lat.toFixed(5)+','+x.lng.toFixed(5):'';
+const activeGyms=()=>gyms().filter(g=>g.on&&(!R.uscOnly||g.usc));
+const placed=()=>friends().filter(hasC);
+function trip(g,f){const t=R?.trips?.[g.id]?.[f.id];return t&&t.fs===sig(f)&&t.gs===sig(g)&&t.w===R.when?t:null}
+
+function nextSaturday11(){
+  const d=new Date();d.setHours(11,0,0,0);
+  let add=(6-d.getDay()+7)%7;if(add===0&&new Date()>d)add=7;d.setDate(d.getDate()+add);
+  const p=n=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/* ---------- timetable API ---------- */
+let nextAt=0;
+async function slot(){const now=Date.now(),w=Math.max(0,nextAt-now);nextAt=Math.max(now,nextAt)+650;if(w)await sleep(w)}
+async function api(path){
+  let last=new Error('Timetable service unreachable');
+  for(let attempt=0;attempt<3;attempt++){
+    for(const base of BASES){
+      await slot();
+      let r;
+      try{r=await fetch(base+path,{headers:{accept:'application/json'}})}catch(e){continue}
+      if(r.ok)return r.json();
+      if(r.status===429){last=new Error('Too many requests, wait a minute');continue}
+      if(r.status<500)throw new Error('Timetable service error '+r.status);
+      last=new Error('Timetable service error '+r.status);
+    }
+    await sleep(2000*(attempt+1));
+  }
+  throw last;
+}
+async function geocode(addr){
+  const q=new URLSearchParams({query:addr.trim(),results:'1',addresses:'true',poi:'true',stops:'true',fuzzy:'true'});
+  try{
+    const hit=(await api('/locations?'+q)).find(x=>(x.latitude??x.location?.latitude)!=null);
+    if(!hit)return {err:'Not found: try adding the postcode'};
+    return {lat:hit.latitude??hit.location.latitude,lng:hit.longitude??hit.location.longitude,label:hit.address||hit.name||addr};
+  }catch(e){return {err:e.message}}
+}
+const ms=x=>new Date(x).getTime();
+async function journey(f,g,when){
+  const q=new URLSearchParams({
+    'from.latitude':f.lat,'from.longitude':f.lng,'from.address':f.label||f.addr,
+    'to.latitude':g.lat,'to.longitude':g.lng,'to.address':g.addr,
+    departure:new Date(when).toISOString(),results:'4',stopovers:'false',remarks:'false',language:'en'
+  });
+  const d=await api('/journeys?'+q);
+  let best=null;
+  for(const j of d.journeys||[]){
+    const L=j.legs||[];if(!L.length)continue;
+    const dep=L[0].departure||L[0].plannedDeparture,arr=L.at(-1).arrival||L.at(-1).plannedArrival;
+    const rides=L.filter(l=>!l.walking&&l.line);
+    const o={min:Math.round((ms(arr)-ms(dep))/60000),tr:Math.max(0,rides.length-1),ln:rides.map(l=>l.line.name).join(' → ')||'Walk'};
+    if(!best||o.min<best.min)best=o;
+  }
+  if(!best)throw new Error('No connection found');
+  return best;
+}
+
+// Look up trips that are missing or out of date. Each browser fills in its own person's
+// trips by itself; "Look up the rest" fills in everyone's.
+let running=false,again=null,progress=null;
+const inflight=new Set();
+function missing(mineOnly){
+  const out=[];
+  for(const g of activeGyms())if(hasC(g))for(const f of placed())
+    if((!mineOnly||f.id===me)&&!trip(g,f)&&!inflight.has(g.id+'|'+f.id))out.push([g,f]);
+  return out;
+}
+async function fill(mineOnly){
+  if(running){again=again===false?false:mineOnly;return}
+  const jobs=missing(mineOnly);if(!jobs.length)return;
+  running=true;progress={done:0,total:jobs.length};drawBar();
+  const when=R.when;
+  const worker=async()=>{
+    while(jobs.length){
+      const [g,f]=jobs.shift(),k=g.id+'|'+f.id;inflight.add(k);
+      let val;
+      try{val=await journey(f,g,when)}catch(e){val={err:e.message}}
+      inflight.delete(k);
+      progress.done++;
+      await put({[`trips/${g.id}/${f.id}`]:{...val,fs:sig(f),gs:sig(g),w:when}});
+    }
+  };
+  await Promise.all([worker(),worker()]);
+  running=false;progress=null;drawBar();
+  if(again!==null){const m=again;again=null;fill(m)}
+}
+let autoT;
+function autoFill(){clearTimeout(autoT);if(me)autoT=setTimeout(()=>fill(true),600)}
+
+/* ---------- rendering ---------- */
+function status(t){const b=$('bar');b.textContent=t}
+function geoNote(x){
+  if(x.gerr)return `<span class="err">${esc(x.gerr)}</span>`;
+  if(x.label&&x.t)return `<span class="ok">Found: ${esc(x.label)}</span>`;
+  return '';
+}
+let pendingInputs=false;
+function drawInputs(){
+  if($('app').contains(document.activeElement)&&document.activeElement.matches('input[type=text],input[type=datetime-local]')){pendingInputs=true;return}
+  pendingInputs=false;
+  const F=friends();
+  $('join').hidden=!!me||joinSkipped;
+  $('friends').innerHTML=F.length?F.map(f=>`
+    <div class="row${f.id===me?' me':''}" data-id="${esc(f.id)}">
+      <span class="dot" style="background:${colorOf(f)}">${esc((f.name||'?').slice(0,1).toUpperCase())}</span>
+      <div class="f">
+        <div class="nmrow"><input type="text" class="nm" id="fn-${esc(f.id)}" value="${esc(f.name)}" placeholder="Name" aria-label="Name" data-k="name" maxlength="60">${f.id===me?'<span class="you">You</span>':''}</div>
+        <input type="text" id="fa-${esc(f.id)}" value="${esc(f.addr)}" placeholder="Start address or station" aria-label="Start address" data-k="addr" maxlength="200">
+        <div>${geoNote(f)}</div>
+      </div>
+      <button class="x" type="button" data-del="1" aria-label="Remove ${esc(f.name)}">✕</button>
+    </div>`).join(''):'<p class="note">Nobody yet. Add yourself above, then send the link.</p>';
+  $('gyms').innerHTML=gyms().map(g=>`
+    <div class="row" data-id="${esc(g.id)}" ${R.uscOnly&&!g.usc?'hidden':''}>
+      <input type="checkbox" id="gc-${esc(g.id)}" ${g.on?'checked':''} aria-label="Compare ${esc(g.name)}" data-k="on">
+      <div class="f">
+        <div class="nmrow">
+          <input type="text" class="nm" id="gn-${esc(g.id)}" value="${esc(g.name)}" placeholder="Gym name" aria-label="Gym name" data-k="name" maxlength="60">
+          <button type="button" class="usc" data-usc="1" aria-pressed="${!!g.usc}" title="On Urban Sports Club?">USC</button>
+        </div>
+        <input type="text" id="ga-${esc(g.id)}" value="${esc(g.addr)}" placeholder="Gym address" aria-label="Gym address" data-k="addr" maxlength="200">
+        <div>${geoNote(g)}</div>
+      </div>
+      <button class="x" type="button" data-del="1" aria-label="Remove ${esc(g.name)}">✕</button>
+    </div>`).join('');
+  $('when').value=R.when||'';
+  $('uscOnly').checked=!!R.uscOnly;
+}
+function drawMode(){
+  const m=MODES[R.mode]?R.mode:'fair';
+  for(const b of $('mode').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.m===m);
+  $('modeNote').textContent=MODES[m].note;
+}
+function stats(g,fr){
+  const v=fr.map(f=>trip(g,f)).filter(t=>t&&t.err==null).map(t=>t.min);
+  if(!v.length)return null;
+  return {n:v.length,avg:v.reduce((a,b)=>a+b,0)/v.length,max:Math.max(...v),min:Math.min(...v)};
+}
+function ranked(){
+  const fr=placed();
+  const rows=activeGyms().map(g=>({g,s:stats(g,fr)}));
+  const complete=r=>r.s&&r.s.n===fr.length;
+  const k=(MODES[R.mode]||MODES.fair).key;
+  rows.sort((a,b)=>{
+    if(complete(a)!==complete(b))return complete(a)?-1:1;
+    if(!a.s||!b.s)return a.s?-1:b.s?1:0;
+    const x=k(a.s),y=k(b.s);return x[0]-y[0]||x[1]-y[1];
+  });
+  return {fr,rows,best:fr.length?rows.find(complete):null};
+}
+function drawBar(){
+  if(!R)return;
+  const n=missing(false).length;
+  const b=$('bar');
+  if(progress){b.innerHTML=`<span>Looking up trips: ${progress.done} of ${progress.total}</span>`;return}
+  const unplaced=friends().filter(f=>f.addr&&!hasC(f)).length;
+  b.innerHTML=(n?`<span>${n} trip${n>1?'s':''} not looked up yet.</span><button type="button" class="pri" id="fillAll">Look up the rest</button>`:placed().length?'<span>All trips are up to date.</span>':'')+
+    (unplaced?`<span class="err">${unplaced} start point${unplaced>1?'s':''} not found on the map.</span>`:'');
+}
+function gmaps(f,g){
+  return 'https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1',origin:f.addr,destination:g.addr,travelmode:'transit'});
+}
+function drawResults(){
+  const {fr,rows,best}=ranked();
+  if(!fr.length){$('out').innerHTML='<div class="empty">Once people add where they start, every trip to every ticked gym is looked up here, and the fairest gym comes out on top.</div>';return}
+  const verdict=best?`<div class="verdict"><b>${esc(best.g.name||best.g.addr)}</b><span>Nobody travels more than ${best.s.max} min · average ${Math.round(best.s.avg)} min · shortest ${best.s.min} min${best.g.usc?' · on Urban Sports Club':''}</span></div>`:'';
+  const head=`<tr><th>Gym</th>${fr.map(f=>`<th><span style="color:${colorOf(f)}">●</span> ${esc(f.name||'Someone')}</th>`).join('')}<th>Average</th><th>Longest</th></tr>`;
+  const body=rows.map(({g,s})=>{
+    const cells=fr.map(f=>{
+      const r=trip(g,f);
+      if(!r)return '<td class="t"><small>…</small></td>';
+      if(r.err!=null)return `<td class="t"><small class="err">${esc(r.err)}</small></td>`;
+      const hot=s&&r.min===s.max&&s.max-s.min>=10;
+      return `<td class="t${hot?' hot':''}"><a href="${esc(gmaps(f,g))}" target="_blank" rel="noopener"><b>${esc(r.min)}</b> min<small>${r.tr?esc(r.tr)+' change'+(r.tr>1?'s':''):'direct'} · ${esc(r.ln)}</small></a></td>`;
+    }).join('');
+    const isBest=g===best?.g;
+    return `<tr class="${isBest?'best':''}"><td class="g">${esc(g.name||'Unnamed gym')}${isBest?'<span class="tag b">Best pick</span>':''}${g.usc?'<span class="tag u">USC</span>':''}<small>${esc(g.addr)}</small></td>${cells}<td class="k"><b>${s?Math.round(s.avg):'–'}</b>${s?' min':''}</td><td class="k"><b>${s?s.max:'–'}</b>${s?' min':''}</td></tr>`;
+  }).join('');
+  $('out').innerHTML=`${verdict}<div class="scroll"><table class="stack"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+}
+
+let map=null,layer=null,lastFit='';
+function initMap(){
+  if(!window.L){$('map').innerHTML='<p class="empty" style="padding:16px">The map couldn\'t load. Check your internet connection.</p>';return}
+  map=L.map('map',{scrollWheelZoom:false}).setView([52.51,13.40],11);
+  const t=document.documentElement.dataset.theme,dark=t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark?'dark_all':'light_all'}/{z}/{x}/{y}{r}.png`,{
+    subdomains:'abcd',maxZoom:19,
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  }).addTo(map);
+  layer=L.layerGroup().addTo(map);
+}
+function drawMap(){
+  if(!map)return;
+  layer.clearLayers();
+  const {fr,best}=ranked();
+  const pts=[];
+  for(const g of activeGyms()){
+    if(!hasC(g))continue;
+    const isBest=g===best?.g,sz=isBest?26:16,s=stats(g,fr);
+    let pop=`<b>${esc(g.name)}</b>${g.usc?' <span class="tag u">USC</span>':''}<br><span style="color:#62656c">${esc(g.addr)}</span>`;
+    if(s)pop+='<br>'+fr.map(f=>{const r=trip(g,f);return `<span style="color:${colorOf(f)}">●</span> ${esc(f.name)}: ${r&&r.err==null?esc(r.min)+' min':'–'}`}).join('<br>')+`<br><b>Average ${Math.round(s.avg)} min · longest ${s.max} min</b>`;
+    L.marker([g.lat,g.lng],{icon:L.divIcon({className:'',html:`<div class="lf-g${g.usc?' u':''}${isBest?' best':''}"></div>`,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]}),zIndexOffset:isBest?1000:0,title:g.name})
+      .bindPopup(pop).bindTooltip(esc(g.name),{direction:'top',offset:[0,-10],className:'fl',permanent:isBest}).addTo(layer);
+    pts.push([g.lat,g.lng]);
+  }
+  for(const f of fr){
+    if(best)L.polyline([[f.lat,f.lng],[best.g.lat,best.g.lng]],{color:colorOf(f),weight:3,opacity:.75,dashArray:'6 6'}).addTo(layer);
+    L.marker([f.lat,f.lng],{icon:L.divIcon({className:'',html:`<div class="lf-f" style="background:${colorOf(f)}">${esc((f.name||'?').slice(0,1).toUpperCase())}</div>`,iconSize:[30,30],iconAnchor:[15,15]}),zIndexOffset:2000,title:f.name})
+      .bindTooltip(esc(f.name),{direction:'right',offset:[14,0],className:'fl',permanent:true}).addTo(layer);
+    pts.push([f.lat,f.lng]);
+  }
+  const key=pts.map(p=>p.join()).sort().join(';');
+  if(key!==lastFit&&pts.length>1){map.fitBounds(pts,{padding:[30,30],maxZoom:14});lastFit=key}
+}
+function drawAll(){drawInputs();drawMode();drawResults();drawMap();drawBar()}
+
+/* ---------- editing ---------- */
+async function commitAddr(kind,id,addr){
+  const base=`${kind}/${id}`;
+  addr=addr.trim().slice(0,200);
+  await put({[base+'/addr']:addr,[base+'/lat']:null,[base+'/lng']:null,[base+'/label']:null,[base+'/gerr']:null});
+  if(!addr)return;
+  const g=await geocode(addr);
+  if(R?.[kind]?.[id]?.addr!==addr)return; // changed again meanwhile
+  await put(g.err?{[base+'/gerr']:g.err}:{[base+'/lat']:g.lat,[base+'/lng']:g.lng,[base+'/label']:g.label,[base+'/t']:R[kind][id].t||Date.now()});
+}
+function bindList(el,kind){
+  el.addEventListener('change',e=>{
+    const row=e.target.closest('.row');if(!row)return;
+    const id=row.dataset.id,k=e.target.dataset.k;
+    if(k==='name')put({[`${kind}/${id}/name`]:e.target.value.slice(0,60)});
+    if(k==='addr')commitAddr(kind,id,e.target.value);
+    if(k==='on')put({[`${kind}/${id}/on`]:e.target.checked});
+  });
+  el.addEventListener('click',e=>{
+    const row=e.target.closest('.row');if(!row)return;
+    const id=row.dataset.id;
+    if(e.target.closest('[data-usc]'))put({[`gyms/${id}/usc`]:!R.gyms[id].usc});
+    if(e.target.closest('[data-del]')){
+      const p={[`${kind}/${id}`]:null};
+      if(kind==='friends'){for(const g in R.trips||{})p[`trips/${g}/${id}`]=null;if(id===me){me=null;ls.set('bm-me-'+room,'')}}
+      else p[`trips/${id}`]=null;
+      put(p);
+    }
+  });
+}
+bindList($('friends'),'friends');bindList($('gyms'),'gyms');
+$('app').addEventListener('focusout',()=>setTimeout(()=>{if(pendingInputs)drawInputs()},0));
+$('join').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const id='f'+rid(8);
+  me=id;ls.set('bm-me-'+room,id);
+  await put({[`friends/${id}`]:{name:$('jName').value.trim().slice(0,60),addr:'',t:Date.now()}});
+  commitAddr('friends',id,$('jAddr').value);
+  $('join').reset();
+});
+$('jSkip').addEventListener('click',()=>{joinSkipped=true;drawInputs()});
+$('addF').addEventListener('click',async()=>{const id='f'+rid(8);await put({[`friends/${id}`]:{name:'',addr:'',t:Date.now()}});$('fn-'+id)?.focus()});
+$('addG').addEventListener('click',async()=>{const id='g'+rid(8);await put({[`gyms/${id}`]:{name:'',addr:'',on:true,usc:false,o:99,t:Date.now()}});$('gn-'+id)?.focus()});
+$('when').addEventListener('change',e=>{if(e.target.value)put({when:e.target.value})});
+$('uscOnly').addEventListener('change',e=>put({uscOnly:e.target.checked}));
+$('mode').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(b)put({mode:b.dataset.m})});
+$('bar').addEventListener('click',e=>{if(e.target.id==='fillAll')fill(false)});
+$('copy').addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText($('link').value);$('copy').textContent='Copied'}catch(e){$('link').select();$('copy').textContent='Press Ctrl+C'}
+  setTimeout(()=>$('copy').textContent='Copy link',2000);
+});
+
+/* ---------- rooms ---------- */
+async function createRoom(){
+  const id=rid(12),gy={};
+  PRESET_GYMS.forEach(([k,name,addr,lat,lng,usc,on],o)=>gy[k]={name,addr,lat,lng,usc,on,o});
+  room=id;
+  await store.update(id,{created:Date.now(),when:nextSaturday11(),mode:'fair',uscOnly:false,gyms:gy});
+  location.hash=id;
+}
+let unsub=null;
+function openRoom(id){
+  room=id;me=ls.get('bm-me-'+id)||null;joinSkipped=false;R=null;lastFit='';
+  ls.set('bm-last',id);
+  $('landing').hidden=true;$('app').hidden=false;$('share').hidden=false;
+  $('link').value=location.href.split('#')[0]+'#'+id;
+  if(!map)initMap();
+  if(typeof unsub==='function')unsub();
+  $('out').innerHTML='<div class="empty">Loading the group…</div>';
+  unsub=store.sub(id,data=>{
+    if(!data){$('out').innerHTML='<div class="empty">This group doesn\'t exist. Check the link, or <a href="./">start a new group</a>.</div>';return}
+    R=data;
+    if(me&&!R.friends?.[me]){me=null}
+    drawAll();autoFill();
+  },err=>{$('out').innerHTML=`<div class="empty err">Couldn't open the group: ${esc(err.message)}</div>`});
+  setTimeout(()=>map?.invalidateSize(),50);
+}
+function route(){
+  const id=location.hash.slice(1);
+  if(/^[a-z0-9]{12,40}$/.test(id))return openRoom(id);
+  if(typeof unsub==='function')unsub();
+  room=null;$('app').hidden=true;$('share').hidden=true;$('landing').hidden=false;
+  const last=ls.get('bm-last');
+  $('last').innerHTML=last?`Or go back to <a href="#${esc(last)}">your last group</a>.`:'';
+}
+$('create').addEventListener('click',async()=>{
+  $('create').disabled=true;
+  try{await createRoom()}catch(e){$('setupErr').textContent='Couldn\'t start a group: '+e.message}
+  $('create').disabled=false;
+});
+
+try{
+  store=await makeStore();
+  if(store.kind==='local')$('setupErr').textContent=firebaseConfig?'':'Not connected to a database yet, so groups stay in this browser only. Add your Firebase settings to config.js to share them.';
+}catch(e){
+  $('setupErr').textContent='Couldn\'t connect to the database: '+e.message;
+}
+addEventListener('hashchange',route);
+route();
+</script>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</body>
+</html>
