@@ -7,7 +7,7 @@ Each person's browser looks up their trips to every gym in the BVG/VBB timetable
 ranking update live for everyone in the group.
 
 - Timetable: [transport.rest](https://v6.bvg.transport.rest/) (free, no key)
-- Map: Leaflet with CARTO/OpenStreetMap tiles
+- Map: Leaflet with OpenStreetMap tiles (no key needed)
 - Live sync: Firebase Realtime Database (free Spark plan)
 - Hosting: GitHub Pages (static files, no build step)
 

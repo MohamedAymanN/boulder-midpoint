@@ -64,6 +64,7 @@ button.usc[aria-pressed=true]{background:var(--usc);border-color:var(--usc);colo
 .lf-g{width:16px;height:16px;border-radius:4px;background:#121316;border:2px solid #fff;transform:rotate(45deg);box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .lf-g.u{background:#1d3fd1}
 .lf-g.best{width:26px;height:26px;background:#ff5a1f;border-width:3px}
+.tiles-dark{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}
 .leaflet-tooltip.fl{font:700 12px Archivo,sans-serif;padding:1px 6px}
 .leaflet-popup-content{font:14px/1.45 Archivo,sans-serif;margin:10px 14px}
 .bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 16px;color:var(--mute);font-size:14px}
@@ -420,9 +421,10 @@ function initMap(){
   if(!window.L){$('map').innerHTML='<p class="empty" style="padding:16px">The map couldn\'t load. Check your internet connection.</p>';return}
   map=L.map('map',{scrollWheelZoom:false}).setView([52.51,13.40],11);
   const t=document.documentElement.dataset.theme,dark=t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
-  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark?'dark_all':'light_all'}/{z}/{x}/{y}{r}.png`,{
-    subdomains:'abcd',maxZoom:19,
-    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  // OpenStreetMap's standard tiles: free, no key, credit required.
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    maxZoom:19,className:dark?'tiles-dark':'',
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
   layer=L.layerGroup().addTo(map);
 }
